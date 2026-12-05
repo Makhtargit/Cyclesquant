@@ -123,8 +123,12 @@ def or_titres(O, T, asof, gdx=None, mth=0.109):
                 tient=[f"{t} ({bm / 2:.0%})" for t in coeur] + [f"PHYS ({1 - bm:.0%})"],
                 texte=f"Stratégie or investie : {rep}." if inv else f"Stratégie or en attente : cash. Au signal d'entrée : {rep} (budget et cœur recalculés ce jour-là).")
 
-def fige_or_vix(ov, O, T, gdx, mth):
-    """Cœur de 2 mines figé au jour de l'achat or-VIX (pas de rotation en cours de trade)."""
+def fige_or_vix(ov, O, T, gdx, mth, depuis=None):
+    """Cœur de 2 mines figé au jour de l'achat or-VIX (pas de rotation en cours de trade).
+    depuis : date de départ du portefeuille modèle ; un trade or-VIX acheté avant elle est écarté (nouveau départ du 07/12/2026, décision du trader)."""
+    if ov and depuis is not None and ov.get("actif") and pd.Timestamp(ov["entree"]) < pd.Timestamp(depuis):
+        ov = dict(ov); ov["ecarte"] = ov["entree"]; ov["actif"] = False
+        for k in ("entree", "prix", "stop", "seances", "reste", "fin", "perf"): ov.pop(k, None)
     if ov and ov.get("actif") and O is not None:
         try:
             ot = or_titres(O, T, ov["entree"], gdx.loc[:ov["entree"]], mth)

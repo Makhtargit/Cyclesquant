@@ -1,5 +1,5 @@
 """CyclesQuant (Boussoles SCANOPTIMUS9) — tableau de bord qui se met à jour seul.   Lancer :  streamlit run app.py
-v7.1 (05/12/2026) : refonte de la présentation seulement. Les calculs, seuils, règles et ordres sont ceux de la v7.0."""
+v7.3 (05/12/2026) : refonte, encadré « Demain », alerte du soir ; nouveau départ du modèle le 07/12/2026 (or-VIX antérieur écarté). Les calculs, seuils, règles et ordres sont ceux de la v7.0."""
 import datetime as dt, re
 from pathlib import Path
 import numpy as np, pandas as pd, streamlit as st
@@ -15,6 +15,7 @@ import json
 from boussoles.titres import titres as calc_titres, THEMES, peremptions, or_titres, recalibrages, portefeuille, fige_or_vix, phase_temps_reel
 from boussoles.ui import CSS, COUL, FOND, INK, SERIE, badge, chip, bar, jauge, jauge_lin, sparkline, carte, section, kv, table, point, feux_html
 from boussoles import lecture as LEC
+from boussoles import ordres as ORDRE
 
 st.set_page_config(page_title="CyclesQuant", page_icon=":material/radar:", layout="wide", initial_sidebar_state="auto")   # « auto » : barre latérale repliée sur téléphone
 def md(h): st.markdown(h.replace("\n", ""), unsafe_allow_html=True)
@@ -23,7 +24,7 @@ def jour(d, court=False): return "—" if d is None or pd.isna(d) else pd.Timest
 COURT = {"SOX": "Semi-conducteurs", "Logiciel": "Logiciel", "NDX": "Nasdaq 100", "S&P 500": "S&P 500", "Mines d'or (GDX)": "Mines d'or", "Pétrolières (XLE)": "Pétrolières", "Or": "Or & mines"}
 GDXN = "Mines d'or (GDX)"
 SYMB = {"ok": "●", "warn": "▲", "bad": "■", "info": "◆", "mute": "○"}
-APP_VERSION = "7.1"
+APP_VERSION = "7.3"
 CFG = dict(displayModeBar=False, scrollZoom=False)
 
 LAYOUT = dict(hovermode="x unified", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color="#8a93a5", family="Inter, sans-serif", size=11), dragmode=False,
@@ -261,7 +262,7 @@ def regime_petrole():
     return dict(bv=bv.iloc[-1], bm=bm.iloc[-1], cbv=rk(bv), cbm=rk(bm), xv=xv.iloc[-1], cxv=rk(xv), on=bool(rk(bv) >= 0.7 and rk(bm) >= 0.7))
 
 NOMP = {"SOX": "Semi-conducteurs", "Logiciel": "Logiciel", "NDX": "Nasdaq 100", "Or": "Or · mines + PHYS", "Or-VIX": "Or · rebond après panique"}
-EXE = ("ACHETER À LA CLÔTURE", "VENDRE À LA CLÔTURE", "REMPLACER À LA CLÔTURE", "TOUT VENDRE")
+EXE = ORDRE.EXE
 
 def ordres_calc(PF):
     """Ordres à l'impératif : ce que la règle impose à la clôture de la séance analysée (logique inchangée depuis la v7.0)."""
@@ -292,15 +293,14 @@ def ordres_calc(PF):
         if p_ is None: continue
         a, b = pos0.get(n, []), pos1.get(n, [])
         ta, tb = {t for t, _ in a}, {t for t, _ in b}; wa, wb = sum(w for _, w in a), sum(w for _, w in b)
-        if dd is not None and dd <= -0.30: o, niv, det = "TOUT VENDRE", "bad", "Break : capital à −30 % de son plus haut."
-        elif b and not a: o, niv, det = "ACHETER À LA CLÔTURE", "ok", fmt(b)
-        elif a and not b: o, niv, det = "VENDRE À LA CLÔTURE", "bad", fmt(a)
-        elif a and b and ta != tb: o, niv, det = "REMPLACER À LA CLÔTURE", "warn", "vendre " + ", ".join(sorted(ta - tb)) + " · acheter " + fmt([x for x in b if x[0] not in ta])
-        elif a and b and abs(wb - wa) >= 0.005: o, niv, det = f"AJUSTER À {nb(wb * 100, 0)} %", "info", fmt(b)
-        elif a and b: o, niv, det = "TENIR", "ok", fmt(b)
-        elif k2 and n in ("SOX", "Logiciel", "NDX") and p_.get("dedans"): o, niv, det = "INTERDIT D'ACHETER (K2)", "bad", "Le signal est là, mais le blocage K2 interdit toute entrée tech nouvelle."
+        o, niv = ORDRE.action(n, a, b, k2, p_.get("dedans"), dd)          # arbre de décision de la v7.0, partagé avec l'alerte du soir
+        if o == "TOUT VENDRE": det = "Break : capital à −30 % de son plus haut."
+        elif o == "ACHETER À LA CLÔTURE": det = fmt(b)
+        elif o == "VENDRE À LA CLÔTURE": det = fmt(a)
+        elif o == "REMPLACER À LA CLÔTURE": det = "vendre " + ", ".join(sorted(ta - tb)) + " · acheter " + fmt([x for x in b if x[0] not in ta])
+        elif o.startswith("AJUSTER") or o == "TENIR": det = fmt(b)
+        elif o == "INTERDIT D'ACHETER (K2)": det = "Le signal est là, mais le blocage K2 interdit toute entrée tech nouvelle."
         else:
-            o, niv = "RESTER EN CASH", "mute"
             if n == "Or-VIX":
                 ov = p_["ov"]
                 det = (f"VIX {nb(ov['vix'], 1)} · plus haut 20 s. {nb(ov['pic'], 1)}. Acheter à la clôture du jour où le VIX, après avoir atteint 30, repasse sous 85 % de son pic"
@@ -324,7 +324,7 @@ def ordres_calc(PF):
                         bas = s_.loc[dh[-1]:]; dmin = bas.min() / A["niveau_sortie"] - 1
                         if dmin < 0.10: extra += f'<div style="margin-top:6px;color:{COUL["warn"]}">Cycle fragile : passé à {pc(dmin)} de sa sortie le {jour(bas.idxmin())}. Le poids est déjà réduit (fin de cycle proche × 0,5).</div>'
             except Exception: pass
-        cartes.append(dict(n=n, nom=NOMP[n], ordre=o, niv=niv, det=det, extra=extra, exe=o in EXE or o.startswith("AJUSTER")))
+        cartes.append(dict(n=n, nom=NOMP[n], ordre=o, niv=niv, det=det, extra=extra, exe=ORDRE.est_ordre(o)))
     return dict(cartes=cartes, pos0=pos0, pos1=pos1, k2=k2)
 
 def poche_petrole(PF):
@@ -381,7 +381,7 @@ def zones(fig, masque, couleur, row=None):
         else: fig.add_vrect(x0=a, x1=b, fillcolor=couleur, line_width=0, layer="below")
 
 # ---------------------------------------------------------------- portefeuille (titres, poids) — calcul inchangé
-try: PF = portefeuille(E, C, TI, or_titres(O, D.get("titres"), asof, D.get("Mines d'or (GDX)", pd.Series(dtype=float)).loc[:asof], MARCHES["Mines d'or (GDX)"]["mini"]) if O else None, O, D.get("titres"), asof, ov=fige_or_vix(or_vix(D, asof, O), O, D.get("titres"), D.get("Mines d'or (GDX)", pd.Series(dtype=float)).loc[:asof], MARCHES["Mines d'or (GDX)"]["mini"]) if O else None)
+try: PF = portefeuille(E, C, TI, or_titres(O, D.get("titres"), asof, D.get("Mines d'or (GDX)", pd.Series(dtype=float)).loc[:asof], MARCHES["Mines d'or (GDX)"]["mini"]) if O else None, O, D.get("titres"), asof, ov=fige_or_vix(or_vix(D, asof, O), O, D.get("titres"), D.get("Mines d'or (GDX)", pd.Series(dtype=float)).loc[:asof], MARCHES["Mines d'or (GDX)"]["mini"], depuis=DEPLOIEMENT) if O else None)
 except Exception: PF = None
 RK = etat_risque()
 try: ORD = ordres_calc(PF)
@@ -465,6 +465,24 @@ with t_dec:
         for c in ctx: md(ligne_ordre(c, False))
         md('<div class="small" style="margin:6px 0 0">Si ton portefeuille réel diffère du modèle, aligne-le sur lui à la clôture (sauf blocage K2 : aucune part tech nouvelle). Actions entières seulement : chaque quantité est arrondie à l’action inférieure et le reste reste en cash. '
            'Les quantités supposent le capital saisi dans la barre latérale ; sans capital, l’ordre donne les poids. Les feux de régime sont une lecture validée à part : ils ne changent pas les ordres.</div>')
+
+    md(section("Demain · ce qui déclencherait un ordre", "à la prochaine clôture · niveaux connus dès ce soir · tu n’as rien à surveiller pendant la séance"))
+    try:
+        ND = ORDRE.niveaux_demain(E, O, PF, B_, ORD["pos1"] if ORD else {}, cap_hi, cap_now)
+        def ligne_d(r):
+            if r["niveau"] is None or r["niveau"] != r["niveau"]:
+                return [f'<span class="t">{r["part"]}</span>', r["quoi"], f'<span style="color:{COUL[r["niv"]] if r["niv"] != "mute" else INK["sec"]}">{r["effet"]}</span>', "—", "—"]
+            d = r["distance"]; proche = abs(d) < 0.03
+            col = COUL["bad"] if proche and r["niv"] == "bad" else (COUL["warn"] if proche else INK["sec"])
+            return [f'<span class="t">{r["part"]}</span>', r["quoi"], f'<span style="color:{COUL[r["niv"]]}">{r["effet"]}</span>',
+                    f'<span class="num">{r["sens"]} {nb(r["niveau"], 2 if r["niveau"] < 1000 else 0)}{r["unite"]}</span>',
+                    f'<span class="num" style="color:{col};font-weight:{600 if proche else 400}">{pc(d)}</span>' + (f' {chip("PROCHE", "warn")}' if proche else "")]
+        ND = sorted(ND, key=lambda r: (np.nan_to_num(abs(r["distance"]), nan=9),))
+        md(carte(table([("Part", "l"), ("Déclencheur", "l"), ("Effet", "l"), ("Niveau de clôture", "r"), ("Distance", "r")], [ligne_d(r) for r in ND], 760), "card", "padding:4px 6px"))
+        np_ = sum(1 for r in ND if r["distance"] == r["distance"] and abs(r["distance"]) < 0.03)
+        md(f'<div class="small" style="margin-top:6px">{np_} niveau{"x" if np_ > 1 else ""} à moins de 3 % du cours. Les entrées S5 et S7 ne se prévoient pas en niveau : l’alerte du soir les signale. '
+           'K2 ne se juge qu’à la clôture du vendredi. Distance = écart entre le niveau et le dernier cours.</div>')
+    except Exception as ex: st.caption(f"Niveaux de demain indisponibles : {ex}")
 
     if PF:
         md(section("Parts du portefeuille", f"poids revus le {jour(PF['date_poids'])} · cash {PF['part_cash']:.0%}"))
@@ -795,9 +813,9 @@ def mfig(traces, h=250, ref=None, zones_=None, suffix="", rng=None, zone_mask=No
 
 def entete_q(num, titre, valeur, niv, det):
     c = COUL[niv] if niv in ("ok", "warn", "bad") else INK["hi"]
-    return (f'<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:4px 0 2px">'
-            f'<div><div class="lab">{(num + " · ") if num else ""}{titre}</div><div class="small" style="margin-top:3px">{det}</div></div>'
-            f'<div class="num" style="font-size:18px;color:{c};white-space:nowrap">{valeur}</div></div>')
+    return (f'<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:22px 0 2px;padding-top:12px;border-top:1px solid #1a2232">'
+            f'<div><div class="lab" style="font-size:11.5px;color:#c9cfda">{(num + " · ") if num else ""}{titre}</div><div class="small" style="margin-top:3px;font-size:12.5px">{det}</div></div>'
+            f'<div class="num" style="font-size:22px;color:{c};white-space:nowrap">{valeur}</div></div>')
 
 with t_mac:
     if XL is None: st.info("Lecture macro indisponible.")
@@ -857,14 +875,14 @@ with t_mac:
         md('<div class="small" style="margin:-4px 0 6px">Les variations sont en points pour les taux, l’inflation et le VIX, en % pour le dollar, le Brent et le Nasdaq.</div>')
         # 1 · moteur
         t10 = Xp.taux10.dropna()
-        q1, q2 = st.columns(2)
+        q1, q2 = st.container(), st.container()
         with q1:
             niv1 = "bad" if L.taux10 >= 4.8 else ("warn" if L.taux10 >= 4.4 else ("ok" if L.taux10 <= 4.0 else "info"))
             md(entete_q("1", "Le moteur · taux 10 ans", f"{nb(L.taux10, 2)} %", niv1, "zone d’achat sous 3,5-4 · alerte 4,4-4,5 · pas d’entrée au-dessus de 4,8"))
             st.plotly_chart(mfig([go.Scatter(x=t10.index, y=t10.values, name="Taux 10 ans", line=dict(color=SERIE["taux"], width=1.7), hovertemplate="%{y:.2f} %<extra>10 ans</extra>")],
                                  zones_=[(0, 4.0, "rgba(63,185,127,.07)"), (4.4, 4.5, "rgba(227,165,59,.12)"), (4.8, 20, "rgba(229,83,75,.08)")],
                                  ref=[(4.0, "zone d’achat ≤ 4", COUL["ok"]), (4.8, "pas d’entrée ≥ 4,8", COUL["bad"])], suffix=" %",
-                                 rng=[min(t10.min(), 3.4) - 0.1, max(t10.max(), 4.9) + 0.1]), width="stretch", config=CFG)
+                                 rng=[min(t10.min(), 3.4) - 0.1, max(t10.max(), 4.9) + 0.1], h=430), width="stretch", config=CFG)
         # 2 · seuil du dollar
         with q2:
             dl_, dh_ = Xp.dollar.dropna(), Xp.dollar_haut6m.dropna()
@@ -873,23 +891,23 @@ with t_mac:
                         "plus haut des derniers mini-cycles (6 mois) " + ("FRANCHI : baisses plus profondes" if fr else "non franchi : le système a de l’inertie")))
             st.plotly_chart(mfig([go.Scatter(x=dh_.index, y=dh_.values, name="Plus haut 6 mois", line=dict(color="#5d6678", width=1.1, dash="dot"), hovertemplate="%{y:.2f}<extra>seuil</extra>"),
                                   go.Scatter(x=dl_.index, y=dl_.values, name="Dollar large", line=dict(color=SERIE["dollar"], width=1.7), hovertemplate="%{y:.2f}<extra>dollar</extra>")],
-                                 zone_mask=((Xp.dollar >= 0.995 * Xp.dollar_haut6m), "rgba(229,83,75,.10)")), width="stretch", config=CFG)
-        q3, q4 = st.columns(2)
+                                 zone_mask=((Xp.dollar >= 0.995 * Xp.dollar_haut6m), "rgba(229,83,75,.18)"), h=430), width="stretch", config=CFG)
+        q3, q4 = st.container(), st.container()
         # 3 · sensibilité
         with q3:
             se = Xp.sensibilite.dropna(); sv = L.sensibilite
             md(entete_q("3", "La sensibilité du marché au moteur", f"{nb(sv, 2)}", "warn" if sv < -0.2 else ("ok" if sv > 0.2 else "info"),
                         "corrélation 60 séances taux 10 ans / Nasdaq · négative = les taux pèsent sur le marché · positive = ils montent ensemble"))
             st.plotly_chart(mfig([go.Scatter(x=se.index, y=se.values, name="Sensibilité", line=dict(color=SERIE["ndx"], width=1.6), fill="tozeroy", fillcolor="rgba(192,138,216,.08)", hovertemplate="%{y:.2f}<extra>corrélation</extra>")],
-                                 ref=[(0, "", "#3a4558")], rng=[-1, 1]), width="stretch", config=CFG)
+                                 ref=[(0, "", "#3a4558")], rng=[-1, 1], h=430), width="stretch", config=CFG)
         # 4 · pourquoi : l'inflation
         with q4:
             inf_ = Xp.inflation.dropna(); iv = L.inflation
             md(entete_q("4", "Pourquoi le moteur bouge · inflation", f"{nb(iv, 1)} %", "warn" if iv > 2 else "ok",
                         ("au-dessus de 2 % : une hausse des taux fait souvent baisser les actions" if iv > 2 else "sous 2 % : taux et actions montent ensemble") + " · feu actions à 3 %"))
             st.plotly_chart(mfig([go.Scatter(x=inf_.index, y=inf_.values, name="Inflation", line=dict(color=SERIE["inflation"], width=1.7, shape="hv"), hovertemplate="%{y:.1f} %<extra>inflation</extra>")],
-                                 ref=[(2, "2 % · lien taux-actions", "#8a93a5"), (3, "3 % · feu actions", COUL["warn"])], suffix=" %"), width="stretch", config=CFG)
-        q5, q6 = st.columns(2)
+                                 ref=[(2, "2 % · lien taux-actions", "#8a93a5"), (3, "3 % · feu actions", COUL["warn"])], suffix=" %", h=430), width="stretch", config=CFG)
+        q5, q6 = st.container(), st.container()
         # 5 · dégradation : VIX et reflux
         with q5:
             vx_, pic_ = Xp.vix.dropna(), Xp.vix_pic20.dropna(); refl = bool(L.vix_pic20 >= 30 and L.vix <= 0.85 * L.vix_pic20)
@@ -897,7 +915,7 @@ with t_mac:
                         "au-dessus de 30 : panique, entrer seulement au reflux (sous 85 % du pic)" + (" · REFLUX EN COURS" if refl else "")))
             st.plotly_chart(mfig([go.Scatter(x=(pic_ * 0.85).index, y=(pic_ * 0.85).values, name="85 % du pic 20 s.", line=dict(color="#5d6678", width=1, dash="dot"), hovertemplate="%{y:.1f}<extra>reflux</extra>"),
                                   go.Scatter(x=vx_.index, y=vx_.values, name="VIX", line=dict(color=SERIE["vix"], width=1.6), hovertemplate="%{y:.1f}<extra>VIX</extra>")],
-                                 ref=[(30, "panique 30", COUL["bad"])], zones_=[(30, 200, "rgba(229,83,75,.07)")], rng=[max(0, vx_.min() - 3), max(vx_.max(), 32) + 3]), width="stretch", config=CFG)
+                                 ref=[(30, "panique 30", COUL["bad"])], zones_=[(30, 200, "rgba(229,83,75,.07)")], rng=[max(0, vx_.min() - 3), max(vx_.max(), 32) + 3], h=430), width="stretch", config=CFG)
         # pétrole : frein principal
         with q6:
             br_ = Xp.brent.dropna()
@@ -906,7 +924,7 @@ with t_mac:
                 md(entete_q("", "Le frein · pétrole (Brent)", f"{nb(br_.iloc[-1], 1)} $", "warn" if b20 > 0.10 else "info", f"20 séances {pc(b20)} · moyenne 200 {nb(m200b, 1)} $ · un pétrole qui monte freine l’exposition"))
                 m2 = XL.brent.rolling(200).mean().reindex(br_.index)
                 st.plotly_chart(mfig([go.Scatter(x=m2.index, y=m2.values, name="Moyenne 200", line=dict(color="#5d6678", width=1, dash="dot")),
-                                      go.Scatter(x=br_.index, y=br_.values, name="Brent", line=dict(color=SERIE["brent"], width=1.6), hovertemplate="%{y:.1f} $<extra>Brent</extra>")]), width="stretch", config=CFG)
+                                      go.Scatter(x=br_.index, y=br_.values, name="Brent", line=dict(color=SERIE["brent"], width=1.6), hovertemplate="%{y:.1f} $<extra>Brent</extra>")], h=430), width="stretch", config=CFG)
         # ---- historique des feux sur le Nasdaq
         fxn = FX.get("NDX")
         if fxn is not None:
@@ -916,7 +934,7 @@ with t_mac:
             zones(fig, F_["n"] >= 3, "rgba(63,185,127,.09)", 1); zones(fig, F_["n"] == 2, "rgba(227,165,59,.16)", 1)
             fig.add_trace(go.Scatter(x=s_.index, y=s_.values, name="Nasdaq 100", line=dict(color=SERIE["cours"], width=1.5), hovertemplate="%{y:,.0f}<extra>NDX</extra>"), 1, 1)
             fig.add_trace(go.Scatter(x=F_.index, y=F_["n"], name="Feux verts", line=dict(color=SERIE["pf"], width=1.4, shape="hv"), fill="tozeroy", fillcolor="rgba(110,155,245,.10)", hovertemplate="%{y:.0f}/4<extra>feux</extra>"), 2, 1)
-            fig.update_layout(height=380, margin=dict(l=4, r=44, t=8, b=4), showlegend=False, **LAYOUT); axes(fig); fig.update_yaxes(range=[0, 4.3], dtick=1, row=2, col=1)
+            fig.update_layout(height=460, margin=dict(l=4, r=44, t=8, b=4), showlegend=False, **LAYOUT); axes(fig); fig.update_yaxes(range=[0, 4.3], dtick=1, row=2, col=1)
             st.plotly_chart(fig, width="stretch", config=CFG)
         # ---- autres lectures de l'outil (inchangées)
         md(section("Autres lectures de l’outil", "contexte, sans pouvoir de décision depuis la v7.0"))

@@ -9,9 +9,9 @@ from .regles import MARCHES
 from .calcul import tout_calculer, etat_break, or_vix
 from .titres import titres as calc_titres, or_titres, portefeuille, fige_or_vix
 
-DEPLOIEMENT = pd.Timestamp(os.environ.get("BOUSSOLES_DEPLOIEMENT", "2026-11-25"))   # système optimisé (v7.0)   # variable d’environnement : pour les tests seulement
+DEPLOIEMENT = pd.Timestamp(os.environ.get("BOUSSOLES_DEPLOIEMENT", "2026-12-07"))   # nouveau départ (05/12/2026) : journal et statistiques repartent de zéro   # variable d’environnement : pour les tests seulement
 JOURNAL = os.path.join(FICHIERS, "journal_modele.csv")
-VERSION = "7.0"          # version du code inscrite sur chaque ligne du journal (protocole_validation_reelle)
+VERSION = "7.3"          # version du code inscrite sur chaque ligne du journal (protocole_validation_reelle)
 PARTS = ["SOX", "Logiciel", "NDX", "Or", "Or-VIX"]
 INDICE = {"SOX": "^SOX", "Logiciel": "IGV", "NDX": "^NDX"}
 TECH = ("SOX", "Logiciel", "NDX")   # K2 ne bloque que la tech ; or et or-VIX libres (k2_or, décision du 21/11/2026)
@@ -36,7 +36,7 @@ def pf_du_jour(D, asof, memoire=4, calc=None):
     mk = "Mines d'or (GDX)"
     OT = or_titres(O, D.get("titres"), asof_, D.get(mk, pd.Series(dtype=float)).loc[:asof_], MARCHES[mk]["mini"]) if O else None
     gdx = D.get(mk, pd.Series(dtype=float)).loc[:asof_]
-    ov = fige_or_vix(or_vix(D, asof_, O), O, D.get("titres"), gdx, MARCHES[mk]["mini"]) if O else None
+    ov = fige_or_vix(or_vix(D, asof_, O), O, D.get("titres"), gdx, MARCHES[mk]["mini"], depuis=DEPLOIEMENT) if O else None
     PF = portefeuille(E, C, TI, OT, O, D.get("titres"), asof_, ov=ov)
     return asof_, PF, E, O, OT, TI
 
@@ -90,7 +90,9 @@ def valoriser(journal, close, fed=None, exclues=(), colonne="positions"):
     return pd.Series(v, index=pd.to_datetime(j.date))
 
 def lire_journal():
-    try: return pd.read_csv(JOURNAL)
+    """Journal du modèle, à partir du départ seulement (les lignes plus anciennes restent dans le fichier mais ne comptent plus)."""
+    try:
+        j = pd.read_csv(JOURNAL); return j[pd.to_datetime(j.date) >= DEPLOIEMENT].reset_index(drop=True)
     except Exception: return pd.DataFrame(columns=["date", "version", "positions", "k2"])
 
 def completer(D, journal=None, jusqua=None, max_seances=40):
