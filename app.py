@@ -868,21 +868,21 @@ with t_mac:
             f_ = chp if pct else ch
             trows.append({"Groupe": g_, "Indicateur": lib, "Valeur": round(float(s_.iloc[-1]), d_), "Δ 1 mois": f_(21), "Δ 3 mois": f_(63), "Δ 1 an": f_(252),
                           "Unité Δ": "%" if pct else "pt", "250 séances": [float(x) for x in s_.iloc[-250:].values]})
-        st.dataframe(pd.DataFrame(trows), hide_index=True, width="stretch", height=36 * (len(trows) + 1) + 4, column_config={
-            "250 séances": st.column_config.LineChartColumn("250 séances", width="medium"), "Valeur": st.column_config.NumberColumn(format="%.2f"),
+        st.dataframe(pd.DataFrame(trows), hide_index=True, width="stretch", row_height=72, height=72 * len(trows) + 40, column_config={
+            "250 séances": st.column_config.LineChartColumn("250 séances", width="large"), "Groupe": st.column_config.TextColumn(width="small"), "Valeur": st.column_config.NumberColumn(format="%.2f"),
             "Δ 1 mois": st.column_config.NumberColumn(format="%+.2f"), "Δ 3 mois": st.column_config.NumberColumn(format="%+.2f"), "Δ 1 an": st.column_config.NumberColumn(format="%+.2f"),
             "Unité Δ": st.column_config.TextColumn(width="small")})
         md('<div class="small" style="margin:-4px 0 6px">Les variations sont en points pour les taux, l’inflation et le VIX, en % pour le dollar, le Brent et le Nasdaq.</div>')
         # 1 · moteur
         t10 = Xp.taux10.dropna()
-        q1, q2 = st.container(), st.container()
+        q1, q2 = st.columns(2)
         with q1:
             niv1 = "bad" if L.taux10 >= 4.8 else ("warn" if L.taux10 >= 4.4 else ("ok" if L.taux10 <= 4.0 else "info"))
             md(entete_q("1", "Le moteur · taux 10 ans", f"{nb(L.taux10, 2)} %", niv1, "zone d’achat sous 3,5-4 · alerte 4,4-4,5 · pas d’entrée au-dessus de 4,8"))
             st.plotly_chart(mfig([go.Scatter(x=t10.index, y=t10.values, name="Taux 10 ans", line=dict(color=SERIE["taux"], width=1.7), hovertemplate="%{y:.2f} %<extra>10 ans</extra>")],
                                  zones_=[(0, 4.0, "rgba(63,185,127,.07)"), (4.4, 4.5, "rgba(227,165,59,.12)"), (4.8, 20, "rgba(229,83,75,.08)")],
                                  ref=[(4.0, "zone d’achat ≤ 4", COUL["ok"]), (4.8, "pas d’entrée ≥ 4,8", COUL["bad"])], suffix=" %",
-                                 rng=[min(t10.min(), 3.4) - 0.1, max(t10.max(), 4.9) + 0.1], h=430), width="stretch", config=CFG)
+                                 rng=[min(t10.min(), 3.4) - 0.1, max(t10.max(), 4.9) + 0.1]), width="stretch", config=CFG)
         # 2 · seuil du dollar
         with q2:
             dl_, dh_ = Xp.dollar.dropna(), Xp.dollar_haut6m.dropna()
@@ -891,23 +891,23 @@ with t_mac:
                         "plus haut des derniers mini-cycles (6 mois) " + ("FRANCHI : baisses plus profondes" if fr else "non franchi : le système a de l’inertie")))
             st.plotly_chart(mfig([go.Scatter(x=dh_.index, y=dh_.values, name="Plus haut 6 mois", line=dict(color="#5d6678", width=1.1, dash="dot"), hovertemplate="%{y:.2f}<extra>seuil</extra>"),
                                   go.Scatter(x=dl_.index, y=dl_.values, name="Dollar large", line=dict(color=SERIE["dollar"], width=1.7), hovertemplate="%{y:.2f}<extra>dollar</extra>")],
-                                 zone_mask=((Xp.dollar >= 0.995 * Xp.dollar_haut6m), "rgba(229,83,75,.18)"), h=430), width="stretch", config=CFG)
-        q3, q4 = st.container(), st.container()
+                                 zone_mask=((Xp.dollar >= 0.995 * Xp.dollar_haut6m), "rgba(229,83,75,.18)")), width="stretch", config=CFG)
+        q3, q4 = st.columns(2)
         # 3 · sensibilité
         with q3:
             se = Xp.sensibilite.dropna(); sv = L.sensibilite
             md(entete_q("3", "La sensibilité du marché au moteur", f"{nb(sv, 2)}", "warn" if sv < -0.2 else ("ok" if sv > 0.2 else "info"),
                         "corrélation 60 séances taux 10 ans / Nasdaq · négative = les taux pèsent sur le marché · positive = ils montent ensemble"))
             st.plotly_chart(mfig([go.Scatter(x=se.index, y=se.values, name="Sensibilité", line=dict(color=SERIE["ndx"], width=1.6), fill="tozeroy", fillcolor="rgba(192,138,216,.08)", hovertemplate="%{y:.2f}<extra>corrélation</extra>")],
-                                 ref=[(0, "", "#3a4558")], rng=[-1, 1], h=430), width="stretch", config=CFG)
+                                 ref=[(0, "", "#3a4558")], rng=[-1, 1]), width="stretch", config=CFG)
         # 4 · pourquoi : l'inflation
         with q4:
             inf_ = Xp.inflation.dropna(); iv = L.inflation
             md(entete_q("4", "Pourquoi le moteur bouge · inflation", f"{nb(iv, 1)} %", "warn" if iv > 2 else "ok",
                         ("au-dessus de 2 % : une hausse des taux fait souvent baisser les actions" if iv > 2 else "sous 2 % : taux et actions montent ensemble") + " · feu actions à 3 %"))
             st.plotly_chart(mfig([go.Scatter(x=inf_.index, y=inf_.values, name="Inflation", line=dict(color=SERIE["inflation"], width=1.7, shape="hv"), hovertemplate="%{y:.1f} %<extra>inflation</extra>")],
-                                 ref=[(2, "2 % · lien taux-actions", "#8a93a5"), (3, "3 % · feu actions", COUL["warn"])], suffix=" %", h=430), width="stretch", config=CFG)
-        q5, q6 = st.container(), st.container()
+                                 ref=[(2, "2 % · lien taux-actions", "#8a93a5"), (3, "3 % · feu actions", COUL["warn"])], suffix=" %"), width="stretch", config=CFG)
+        q5, q6 = st.columns(2)
         # 5 · dégradation : VIX et reflux
         with q5:
             vx_, pic_ = Xp.vix.dropna(), Xp.vix_pic20.dropna(); refl = bool(L.vix_pic20 >= 30 and L.vix <= 0.85 * L.vix_pic20)
@@ -915,7 +915,7 @@ with t_mac:
                         "au-dessus de 30 : panique, entrer seulement au reflux (sous 85 % du pic)" + (" · REFLUX EN COURS" if refl else "")))
             st.plotly_chart(mfig([go.Scatter(x=(pic_ * 0.85).index, y=(pic_ * 0.85).values, name="85 % du pic 20 s.", line=dict(color="#5d6678", width=1, dash="dot"), hovertemplate="%{y:.1f}<extra>reflux</extra>"),
                                   go.Scatter(x=vx_.index, y=vx_.values, name="VIX", line=dict(color=SERIE["vix"], width=1.6), hovertemplate="%{y:.1f}<extra>VIX</extra>")],
-                                 ref=[(30, "panique 30", COUL["bad"])], zones_=[(30, 200, "rgba(229,83,75,.07)")], rng=[max(0, vx_.min() - 3), max(vx_.max(), 32) + 3], h=430), width="stretch", config=CFG)
+                                 ref=[(30, "panique 30", COUL["bad"])], zones_=[(30, 200, "rgba(229,83,75,.07)")], rng=[max(0, vx_.min() - 3), max(vx_.max(), 32) + 3]), width="stretch", config=CFG)
         # pétrole : frein principal
         with q6:
             br_ = Xp.brent.dropna()
@@ -924,7 +924,7 @@ with t_mac:
                 md(entete_q("", "Le frein · pétrole (Brent)", f"{nb(br_.iloc[-1], 1)} $", "warn" if b20 > 0.10 else "info", f"20 séances {pc(b20)} · moyenne 200 {nb(m200b, 1)} $ · un pétrole qui monte freine l’exposition"))
                 m2 = XL.brent.rolling(200).mean().reindex(br_.index)
                 st.plotly_chart(mfig([go.Scatter(x=m2.index, y=m2.values, name="Moyenne 200", line=dict(color="#5d6678", width=1, dash="dot")),
-                                      go.Scatter(x=br_.index, y=br_.values, name="Brent", line=dict(color=SERIE["brent"], width=1.6), hovertemplate="%{y:.1f} $<extra>Brent</extra>")], h=430), width="stretch", config=CFG)
+                                      go.Scatter(x=br_.index, y=br_.values, name="Brent", line=dict(color=SERIE["brent"], width=1.6), hovertemplate="%{y:.1f} $<extra>Brent</extra>")]), width="stretch", config=CFG)
         # ---- historique des feux sur le Nasdaq
         fxn = FX.get("NDX")
         if fxn is not None:
@@ -934,7 +934,7 @@ with t_mac:
             zones(fig, F_["n"] >= 3, "rgba(63,185,127,.09)", 1); zones(fig, F_["n"] == 2, "rgba(227,165,59,.16)", 1)
             fig.add_trace(go.Scatter(x=s_.index, y=s_.values, name="Nasdaq 100", line=dict(color=SERIE["cours"], width=1.5), hovertemplate="%{y:,.0f}<extra>NDX</extra>"), 1, 1)
             fig.add_trace(go.Scatter(x=F_.index, y=F_["n"], name="Feux verts", line=dict(color=SERIE["pf"], width=1.4, shape="hv"), fill="tozeroy", fillcolor="rgba(110,155,245,.10)", hovertemplate="%{y:.0f}/4<extra>feux</extra>"), 2, 1)
-            fig.update_layout(height=460, margin=dict(l=4, r=44, t=8, b=4), showlegend=False, **LAYOUT); axes(fig); fig.update_yaxes(range=[0, 4.3], dtick=1, row=2, col=1)
+            fig.update_layout(height=380, margin=dict(l=4, r=44, t=8, b=4), showlegend=False, **LAYOUT); axes(fig); fig.update_yaxes(range=[0, 4.3], dtick=1, row=2, col=1)
             st.plotly_chart(fig, width="stretch", config=CFG)
         # ---- autres lectures de l'outil (inchangées)
         md(section("Autres lectures de l’outil", "contexte, sans pouvoir de décision depuis la v7.0"))
