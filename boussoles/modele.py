@@ -11,7 +11,7 @@ from .titres import titres as calc_titres, or_titres, portefeuille, fige_or_vix
 
 DEPLOIEMENT = pd.Timestamp(os.environ.get("BOUSSOLES_DEPLOIEMENT", "2026-12-07"))   # nouveau départ (05/12/2026) : journal et statistiques repartent de zéro   # variable d’environnement : pour les tests seulement
 JOURNAL = os.path.join(FICHIERS, "journal_modele.csv")
-VERSION = "7.3"          # version du code inscrite sur chaque ligne du journal (protocole_validation_reelle)
+VERSION = "7.4"          # version du code inscrite sur chaque ligne du journal (protocole_validation_reelle)
 PARTS = ["SOX", "Logiciel", "NDX", "Or", "Or-VIX"]
 INDICE = {"SOX": "^SOX", "Logiciel": "IGV", "NDX": "^NDX"}
 TECH = ("SOX", "Logiciel", "NDX")   # K2 ne bloque que la tech ; or et or-VIX libres (k2_or, décision du 21/11/2026)

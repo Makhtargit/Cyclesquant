@@ -1,5 +1,5 @@
 """CyclesQuant (Boussoles SCANOPTIMUS9) — tableau de bord qui se met à jour seul.   Lancer :  streamlit run app.py
-v7.3 (05/12/2026) : refonte, encadré « Demain », alerte du soir ; nouveau départ du modèle le 07/12/2026 (or-VIX antérieur écarté). Les calculs, seuils, règles et ordres sont ceux de la v7.0."""
+v7.4 (05/12/2026) : refonte, encadré « Demain », alerte du soir ; nouveau départ du modèle le 07/12/2026 (or-VIX antérieur écarté) ; cœur de 2 titres. Les calculs, seuils, règles et ordres sont ceux de la v7.0."""
 import datetime as dt, re
 from pathlib import Path
 import numpy as np, pandas as pd, streamlit as st
@@ -24,7 +24,7 @@ def jour(d, court=False): return "—" if d is None or pd.isna(d) else pd.Timest
 COURT = {"SOX": "Semi-conducteurs", "Logiciel": "Logiciel", "NDX": "Nasdaq 100", "S&P 500": "S&P 500", "Mines d'or (GDX)": "Mines d'or", "Pétrolières (XLE)": "Pétrolières", "Or": "Or & mines"}
 GDXN = "Mines d'or (GDX)"
 SYMB = {"ok": "●", "warn": "▲", "bad": "■", "info": "◆", "mute": "○"}
-APP_VERSION = "7.3"
+APP_VERSION = "7.4"
 CFG = dict(displayModeBar=False, scrollZoom=False)
 
 LAYOUT = dict(hovermode="x unified", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color="#8a93a5", family="Inter, sans-serif", size=11), dragmode=False,
@@ -46,7 +46,7 @@ def calculer(_D, asof, memoire, cle):
 
 with st.sidebar:
     md('<div class="cq-logo" style="font-size:13px;margin:4px 0 2px">CYCLES<b>QUANT</b></div>')
-    st.caption(f"Version {APP_VERSION} · système 7.0 du 24/11/2026 (sans X5, cœur d’un titre) · présentation du 05/12/2026")
+    st.caption(f"Version {APP_VERSION} · système sans X5, cœur de 2 titres (05/12/2026) · nouveau départ du modèle le 07/12/2026")
     if st.button("Mettre à jour les données", width="stretch"): charger.clear(); calculer.clear()
 D, SRC, quand = charger()
 if D["vix"].empty or D[SP].empty:
@@ -533,7 +533,7 @@ with t_dec:
         with st.expander("Comment lire les décisions"):
             md('<div class="txt"><b>A</b> dit si l’on peut être investi, <b>B</b> dit quand et quoi détenir : ces deux familles seules décident. '
                f'<b>Poids</b> : W1 de fin de mois ({jour(PF["date_poids"])}) × l’état du cycle de la part (cycle porteur × 1,5 ; couteau pris par un S5 × 0,5 ; correction sans S5 × 1 ; fin de cycle proche × 0,5 en plus), total investi ≤ 100 %, 50 % au plus par part et 25 % pour l’or tant qu’il n’a pas de trades réels, le reste en cash (allocation_cycles, limite_or). <b>Break</b> : capital à −30 % de son plus haut → tout couper ; blocage K2 (S&P sous sa moyenne 40 semaines en clôture du vendredi avec un décor de taux allumé) → aucune entrée tech nouvelle (l’or et l’or-VIX restent libres, k2_or), levé après 8 vendredis de suite au-dessus, ou 2 si le décor de taux s’est éteint (k2_duree · k2_levee_taux) ; −35 % → arrêt du système (break). '
-               f'<b>Position</b> : cycle ouvert → cœur d’un titre du dernier S5 (v7.0, optimisation). <b>Exécution</b> : à la clôture du jour du signal, par un ordre au cours de clôture (vers 21 h 40, heure de Paris, à vérifier selon ton courtier et l’heure d’été) ; les sorties sont des niveaux connus la veille (timing_entree). '
+               f'<b>Position</b> : cycle ouvert → cœur de 2 titres du dernier S5 (v7.4, décision du 05/12/2026 ; v7.0 : 1 titre). <b>Exécution</b> : à la clôture du jour du signal, par un ordre au cours de clôture (vers 21 h 40, heure de Paris, à vérifier selon ton courtier et l’heure d’été) ; les sorties sont des niveaux connus la veille (timing_entree). '
                f'<b>Or · rebond après panique</b> : quand le VIX a atteint 30 puis repasse sous 85 % de son pic, cœur de 2 mines, 15 % du capital au plus dans la limite or de 25 %, si la part or est dehors (K2 ne la bloque pas) ; vente 126 séances après ou si GDX perd 25 % (or_vix_risque). '
                f'<b>Feux</b> : 4 conditions de régime (inflation ≤ 3 %, moyenne 200 qui monte, dollar sous son plus haut d’un an, hausse sur 60 séances). 3 ou 4 vertes → taille pleine, 2 → moitié, 0 ou 1 → rien (boussole_feux.md). Lecture validée hors échantillon, affichée à côté des ordres sans les modifier.<br>'
                f'Poche hors stratégie, pour les excursions entre deux trades : {" · ".join(PF["defensif"])} (XLP au {PF["date_xlp"]}).</div>')

@@ -1,7 +1,7 @@
 """Titres de chaque thématique (univers_coeur, coeur_controles, minicycles_titres — 17/11/2026).
 Règle : parmi les 15 plus gros poids de l'ETF (NDX : les 15 plus gros volumes en dollars sur 60 séances), les 5 au bêta
 en correction le plus élevé ; cœur = les 2 premiers. Liste figée à chaque signal S5 du secteur.
-Position (système retenu, en titres, v7.0 du 24/11/2026) : cycle ouvert → le cœur d'un titre (le premier de la liste des 5 au bêta
+Position (système retenu, en titres ; cœur de 2 titres depuis le 05/12/2026, v7.4) : cycle ouvert → le cœur de 2 titres (les deux premiers de la liste des 5 au bêta
 en correction), figé au dernier S5 (cœur permanent) ; cycle fermé ou hausse effacée (G3) → cash. L'interrupteur coût du capital (X5)
 est retiré (optimisation du 24/11/2026 : K2 regarde déjà la hausse des taux)."""
 import os
@@ -56,7 +56,7 @@ def pic_hausse_effacee(e, asof):
         if not on and sig[i]: on = True; seuil = hh[i - 2] if i >= 2 else p[i]; d_sig = d
     return dict(actif=on, date=d_sig, seuil=seuil) if on else dict(actif=False, date=None, seuil=None)
 
-def titres(E, C, T, asof, n_coeur=1):
+def titres(E, C, T, asof, n_coeur=2):   # cœur de 2 titres depuis le 05/12/2026 (décision du trader ; v7.0 : 1 titre)
     """Par thématique : état de la position, date de la liste, liste des 5, cœur, mesures par titre."""
     if T is None or T["close"].empty: return {}
     comp, ndx, d_comp, d_ndx = compositions(); out = {}; cl = T["close"].loc[:asof]
