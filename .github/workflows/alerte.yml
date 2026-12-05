@@ -1,0 +1,32 @@
+# À placer à la racine du dépôt GitHub : .github/workflows/alerte.yml
+# Prévient seulement les jours où un ordre est à passer à la clôture.
+# Deux passages : l'un tombe à 15 h 15 à New York l'hiver, l'autre l'été ; le script ignore celui qui est hors de l'heure.
+name: Alerte des ordres du soir
+on:
+  schedule:
+    - cron: "15 19 * * 1-5"     # 15 h 15 à New York en heure d'été (21 h 15 à Paris)
+    - cron: "15 20 * * 1-5"     # 15 h 15 à New York en heure d'hiver (21 h 15 à Paris)
+  workflow_dispatch:            # « Run workflow » : envoie un message d'essai
+jobs:
+  alerte:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: boussoles_en_ligne
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Calculer les ordres et prévenir
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          ALERTE_DEST: ${{ secrets.ALERTE_DEST }}
+          CAPITAL_PLUS_HAUT: ${{ secrets.CAPITAL_PLUS_HAUT }}
+          CAPITAL_ACTUEL: ${{ secrets.CAPITAL_ACTUEL }}
+        run: python fichiers/alerte_ordres.py ${{ github.event_name == 'workflow_dispatch' && '--test' || '' }}
